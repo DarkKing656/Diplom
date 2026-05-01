@@ -1,0 +1,474 @@
+openapi: 3.0.3
+info:
+  title: Document Management API (с чат-ботом)
+  description: |
+    API для авторизации, управления группами и пользователями, работы с документами,
+    загрузки файлов, обмена сообщениями, экспорта в Excel и общения с чат-ботом.
+    Все идентификаторы – целые числа.
+  version: 2.2.0
+servers:
+  - url: http://localhost:8080/api
+    description: Локальный сервер разработки
+
+security:
+  - bearerAuth: []
+
+paths:
+  # ======== AUTH ========
+  /auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Получить токен доступа
+      description: Аутентификация пользователя, возвращает JWT-токен.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - username
+                - password
+              properties:
+                username:
+                  type: string
+                  example: "user@example.com"
+                password:
+                  type: string
+                  format: password
+                  example: "strongPassword123"
+      responses:
+        '200':
+          description: Успешная аутентификация
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token:
+                    type: string
+                    description: JWT-токен доступа
+                  token_type:
+                    type: string
+                    example: bearer
+        '401':
+          description: Неверные учётные данные
+
+  # ======== GROUPS ========
+  /groups:
+    get:
+      tags:
+        - Groups
+      summary: Получить список групп
+      description: Возвращает список доступных пользователю групп.
+      responses:
+        '200':
+          description: Список групп
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Group'
+        '401':
+          description: Не авторизован
+
+  /groups/{groupId}:
+    delete:
+      tags:
+        - Groups
+      summary: Удалить группу по идентификатору
+      description: Удаляет группу, если она существует.
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+          description: Числовой идентификатор группы
+      responses:
+        '204':
+          description: Группа успешно удалена (нет содержимого)
+        '401':
+          description: Не авторизован
+        '404':
+          description: Группа не найдена
+
+  /groups/{groupId}/users:
+    post:
+      tags:
+        - Groups
+      summary: Добавить пользователя в группу
+      description: Связывает указанного пользователя с группой.
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+          description: Числовой идентификатор группы
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - userId
+              properties:
+                userId:
+                  type: integer
+                  format: int64
+                  description: Числовой идентификатор добавляемого пользователя
+                  example: 101
+      responses:
+        '200':
+          description: Пользователь успешно добавлен в группу
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "added"
+        '400':
+          description: Некорректные данные или пользователь уже в группе
+        '401':
+          description: Не авторизован
+        '404':
+          description: Группа или пользователь не найдены
+
+  # ======== USERS ========
+  /users:
+    get:
+      tags:
+        - Users
+      summary: Получить список пользователей
+      description: Возвращает всех пользователей с именем, должностью и числовым идентификатором.
+      responses:
+        '200':
+          description: Список пользователей
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '401':
+          description: Не авторизован
+
+  # ======== DOCUMENTS ========
+  /groups/{groupId}/documents:
+    get:
+      tags:
+        - Documents
+      summary: Получить документы группы
+      description: Возвращает массив документов для выбранной группы.
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+          description: Числовой идентификатор группы
+      responses:
+        '200':
+          description: Массив документов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Document'
+        '401':
+          description: Не авторизован
+        '404':
+          description: Группа не найдена
+    post:
+      tags:
+        - Documents
+      summary: Создать документ в группе
+      description: Создаёт новый документ с указанными названием и описанием. Идентификатор присваивается автоматически.
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+          description: Числовой идентификатор группы, к которой привязывается документ
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+                  description: Название документа
+                  example: "Договор аренды"
+                description:
+                  type: string
+                  description: Описание документа
+                  example: "Договор аренды офисного помещения на 2026 год"
+      responses:
+        '201':
+          description: Документ создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '400':
+          description: Некорректные данные
+        '401':
+          description: Не авторизован
+        '404':
+          description: Группа не найдена
+
+  /documents/{documentId}:
+    delete:
+      tags:
+        - Documents
+      summary: Удалить документ по идентификатору
+      description: Удаляет документ, если он существует.
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+          description: Числовой идентификатор документа
+      responses:
+        '204':
+          description: Документ успешно удалён (нет содержимого)
+        '401':
+          description: Не авторизован
+        '404':
+          description: Документ не найден
+
+  # ======== FILES ========
+  /upload:
+    post:
+      tags:
+        - Files
+      summary: Загрузка файла и извлечение текста
+      description: Принимает файл (например, изображение или документ) и возвращает текстовое поле.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Загружаемый файл
+      responses:
+        '200':
+          description: Извлечённый текст
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  text:
+                    type: string
+                    description: Текстовое содержимое файла
+                    example: "Пример текста из файла"
+        '400':
+          description: Ошибка при загрузке или обработке файла
+        '401':
+          description: Не авторизован
+
+  # ======== MESSAGES ========
+  /message:
+    post:
+      tags:
+        - Messages
+      summary: Отправить сообщение с признаком
+      description: Принимает булевый признак и текст сообщения.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - flag
+                - message
+              properties:
+                flag:
+                  type: boolean
+                  description: Признак (истина/ложь)
+                  example: true
+                message:
+                  type: string
+                  description: Текстовое сообщение
+                  example: "Привет, мир!"
+      responses:
+        '200':
+          description: Сообщение получено
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "ok"
+        '400':
+          description: Некорректный запрос
+        '401':
+          description: Не авторизован
+
+  # ======== CHAT ========
+  /chat:
+    post:
+      tags:
+        - Chat
+      summary: Отправить сообщение чат-боту
+      description: Отправляет текстовое сообщение чат-боту и получает текстовый ответ.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - message
+              properties:
+                message:
+                  type: string
+                  description: Сообщение пользователя для чат-бота
+                  example: "Привет! Какие документы у меня есть?"
+                conversationId:
+                  type: integer
+                  format: int64
+                  description: Необязательный числовой идентификатор беседы для продолжения контекста
+                  example: 42
+      responses:
+        '200':
+          description: Ответ чат-бота
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reply:
+                    type: string
+                    description: Текстовый ответ бота
+                    example: "Здравствуйте! У вас есть договор аренды и счёт-фактура."
+        '400':
+          description: Пустое сообщение или ошибка валидации
+        '401':
+          description: Не авторизован
+
+  # ======== EXPORT ========
+  /export/excel:
+    get:
+      tags:
+        - Export
+      summary: Скачать Excel-файл
+      description: Инициирует генерацию и загрузку Excel-файла. Ответ содержит бинарный файл.
+      responses:
+        '200':
+          description: Excel-файл
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+                example: 'attachment; filename="export.xlsx"'
+        '401':
+          description: Не авторизован
+        '500':
+          description: Ошибка при генерации файла
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT-токен, полученный через /auth/login
+
+  schemas:
+    Group:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Уникальный числовой идентификатор группы
+        name:
+          type: string
+          description: Название группы
+      example:
+        id: 1
+        name: "Отдел продаж"
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Уникальный числовой идентификатор пользователя
+        name:
+          type: string
+          description: Имя пользователя
+        position:
+          type: string
+          description: Должность
+      example:
+        id: 101
+        name: "Иван Петров"
+        position: "Менеджер"
+
+    Document:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Числовой идентификатор документа
+        name:
+          type: string
+          description: Название документа
+        description:
+          type: string
+          description: Описание документа
+        uploadDate:
+          type: string
+          format: date-time
+          description: Дата загрузки
+        signed:
+          type: boolean
+          description: Подписан документ или нет
+        hasJson:
+          type: boolean
+          description: Наличие связанного JSON
+      example:
+        id: 123
+        name: "Договор аренды"
+        description: "Основной договор по аренде офиса"
+        uploadDate: "2026-04-15T10:30:00Z"
+        signed: true
+        hasJson: false
